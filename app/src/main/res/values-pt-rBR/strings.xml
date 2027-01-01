@@ -1,4 +1,15 @@
 <resources>
     <string name="portal_lan">Permitir acesso pela rede (LAN)</string>
     <string name="portal_lan_about">Desligado (padrão): acessível apenas neste aparelho (127.0.0.1). Ligado: acessível no Wi-Fi com um token aleatório no link.</string>
+
+    <!-- Launcher appearance -->
+    <string name="launcher_appearance">Aparência do launcher</string>
+    <string name="launcher_blur">Desfoque translúcido de janela</string>
+    <string name="launcher_blur_about">Aplica desfoque atrás da janela (Android 12–16) em Configurações e Apps, com fallback translúcido se a economia de bateria desativar.</string>
+    <string name="launcher_opacity">Opacidade da superfície</string>
+    <string name="launcher_opacity_value">%1$d%%</string>
+    <string name="launcher_tile_layout">Layout dos tiles</string>
+    <string name="launcher_tile_compact">Compacto</string>
+    <string name="launcher_tile_standard">Padrão</string>
+    <string name="launcher_tile_wide">Largo</string>
 </resources>

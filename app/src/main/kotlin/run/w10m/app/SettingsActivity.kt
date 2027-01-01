@@ -99,6 +99,9 @@ class SettingsActivity : Activity() {
     private lateinit var graphics: View
     private lateinit var refreshValue: TextView
     private lateinit var resolutionValue: TextView
+    private lateinit var launcherOpacityValue: TextView
+    private lateinit var launcherLayoutValue: TextView
+    private lateinit var launcherStyle: LauncherStyle
     private lateinit var aotSummary: TextView
     private lateinit var aotButton: Button
 
@@ -169,7 +172,8 @@ class SettingsActivity : Activity() {
         updater = AppUpdater.get(this)
         updater.onAppStart()
         look = Look(this)
-        window.setBackgroundDrawable(ColorDrawable(Color.BLACK))
+        launcherStyle = LauncherStyle(this)
+        launcherStyle.applyWindowBackdrop(window, windowManager, look.back)
 
         pages = mapOf(
             Page.LIST to listPage(), Page.SYSTEM to systemPage(), Page.APPS to appsPage(), Page.FILES to filesPage(),
@@ -567,6 +571,26 @@ class SettingsActivity : Activity() {
                     askRestartForDisplay()
                 }
             }
+            heading(R.string.launcher_appearance)
+            toggle(R.string.launcher_blur, R.string.launcher_blur_about, launcherStyle.blurEnabled) { on ->
+                launcherStyle.blurEnabled = on
+                launcherStyle.applyWindowBackdrop(window, windowManager, look.back)
+            }
+            addView(look.text().apply {
+                setText(R.string.launcher_opacity)
+                know(R.string.launcher_opacity, this)
+            }, look.full(16))
+            launcherOpacityValue = look.text(13f, look.soft)
+            addView(launcherOpacityValue, look.full(4))
+            addView(look.button(R.string.launcher_opacity) { showLauncherOpacityPicker() }, look.own(10))
+            addView(look.text().apply {
+                setText(R.string.launcher_tile_layout)
+                know(R.string.launcher_tile_layout, this)
+            }, look.full(16))
+            launcherLayoutValue = look.text(13f, look.soft)
+            addView(launcherLayoutValue, look.full(4))
+            addView(look.button(R.string.launcher_tile_layout) { showLauncherLayoutPicker() }, look.own(10))
+            updateLauncherStyleLabels()
             heading(R.string.settings_performance)
             toggle(R.string.aot_auto_compile, R.string.aot_auto_compile_about, session.windows.autoCompileAot) { session.windows.autoCompileAot = it }
             addView(look.text().apply {
@@ -917,6 +941,51 @@ class SettingsActivity : Activity() {
         } else {
             getString(R.string.display_resolution_default, w, h)
         }
+    }
+
+    private fun updateLauncherStyleLabels() {
+        launcherOpacityValue.text = getString(R.string.launcher_opacity_value, launcherStyle.surfaceAlphaPercent)
+        val layoutRes = when (launcherStyle.tileLayout) {
+            LauncherStyle.TileLayout.COMPACT -> R.string.launcher_tile_compact
+            LauncherStyle.TileLayout.STANDARD -> R.string.launcher_tile_standard
+            LauncherStyle.TileLayout.WIDE -> R.string.launcher_tile_wide
+        }
+        launcherLayoutValue.text = getString(layoutRes)
+    }
+
+    private fun showLauncherOpacityPicker() {
+        val values = listOf(50, 65, 78, 90, 100)
+        val labels = values.map { getString(R.string.launcher_opacity_value, it) }.toTypedArray()
+        val selected = values.indexOfFirst { it >= launcherStyle.surfaceAlphaPercent }.takeIf { it >= 0 } ?: 2
+        AlertDialog.Builder(this)
+            .setTitle(R.string.launcher_opacity)
+            .setSingleChoiceItems(labels, selected) { dialog, which ->
+                launcherStyle.surfaceAlphaPercent = values[which]
+                launcherStyle.applyWindowBackdrop(window, windowManager, look.back)
+                updateLauncherStyleLabels()
+                dialog.dismiss()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun showLauncherLayoutPicker() {
+        val layouts = LauncherStyle.TileLayout.entries
+        val labels = arrayOf(
+            getString(R.string.launcher_tile_compact),
+            getString(R.string.launcher_tile_standard),
+            getString(R.string.launcher_tile_wide),
+        )
+        val selected = layouts.indexOf(launcherStyle.tileLayout).coerceAtLeast(0)
+        AlertDialog.Builder(this)
+            .setTitle(R.string.launcher_tile_layout)
+            .setSingleChoiceItems(labels, selected) { dialog, which ->
+                launcherStyle.tileLayout = layouts[which]
+                updateLauncherStyleLabels()
+                dialog.dismiss()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     private fun askRestartForDisplay() {
