@@ -122,6 +122,10 @@ kotlin {
     }
 }
 
+dependencies {
+    testImplementation("junit:junit:4.13.2")
+}
+
 /** A crate for the phone, built with cargo; cargo knows itself when there is nothing to do. */
 abstract class Cargo @Inject constructor(private val exec: ExecOperations) : DefaultTask() {
     @get:Internal abstract val crate: DirectoryProperty

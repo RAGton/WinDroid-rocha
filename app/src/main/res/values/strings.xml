@@ -274,6 +274,8 @@
     <string name="portal_stopped_hint">Off · Turn on to transfer files &amp; install apps from a PC or Edge browser</string>
     <string name="portal_running_url">Running (tap to copy): %1$s</string>
     <string name="portal_start_failed">Could not start Web Portal server.</string>
+    <string name="portal_lan">Allow network access (LAN)</string>
+    <string name="portal_lan_about">Off (default): reachable only on this phone (127.0.0.1). On: reachable on Wi-Fi with a random token in the link.</string>
 
     <string name="installer_title">Install Windows App</string>
     <string name="installer_intent_label">WinDroid (Install / Send to Windows)</string>
