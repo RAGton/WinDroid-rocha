@@ -310,6 +310,10 @@
     <string name="installer_sidecar_cert">压缩包内包含证书：%1$s</string>
     <string name="installer_extra_deps_count">附加依赖：%1$d 个</string>
     <string name="installer_extra_cert_name">附加证书：%1$s</string>
+    <string name="xap_store_file">这个文件直接来自 Windows 商店，带有商店的版权保护，无法安装。</string>
+    <string name="xap_no_manifest">这个 XAP 里没有可用的 WMAppManifest.xml。它不是 Windows Phone 应用，或者文件已损坏。</string>
+    <string name="xap_no_program">这个 XAP 里缺少应用的程序 %1$s，文件不完整。</string>
+    <string name="xap_not_arm">这个 XAP 是给电脑上的 Windows Phone 模拟器编译的（x86），需要手机版（ARM）。</string>
     <string name="install_hint_dependency">提示：该应用缺少运行库依赖（如 VCLibs / .NET Native / UI.Xaml），请点击“+ 添加依赖”选择对应的 ARM/ARM64 .appx。</string>
     <string name="install_hint_cert">提示：应用签名证书不受信任，建议切换为“开发者模式（免签名）”安装，或添加发布者 .cer 证书。</string>
     <string name="install_hint_sideload">提示：Windows 拒绝了该包的签名或授权，建议切换为“开发者模式”安装。</string>

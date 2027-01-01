@@ -311,6 +311,10 @@
     <string name="installer_sidecar_cert">Includes certificate: %1$s</string>
     <string name="installer_extra_deps_count">Extra dependencies: %1$d</string>
     <string name="installer_extra_cert_name">Extra cert: %1$s</string>
+    <string name="xap_store_file">This file comes straight from the Windows Store and carries its copy protection. It cannot be installed.</string>
+    <string name="xap_no_manifest">This XAP has no usable WMAppManifest.xml. It is not an app for Windows Phone, or it is damaged.</string>
+    <string name="xap_no_program">The app’s program %1$s is missing in this XAP. The file is incomplete.</string>
+    <string name="xap_not_arm">This XAP was built for the Windows Phone emulator on a PC (x86). A version for phones (ARM) is needed.</string>
     <string name="install_hint_dependency">Tip: This app needs a missing framework dependency (e.g. VCLibs / .NET Native / UI.Xaml). Tap “+ Dependency” to add its ARM/ARM64 .appx.</string>
     <string name="install_hint_cert">Tip: Signature certificate was not trusted. Try selecting “Developer Mode (bypass signature)” or add the publisher’s .cer file.</string>
     <string name="install_hint_sideload">Tip: Windows rejected the package license/signature. Try “Developer Mode” installation.</string>

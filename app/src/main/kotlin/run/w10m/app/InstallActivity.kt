@@ -474,7 +474,7 @@ class InstallActivity : Activity() {
 
     private fun loadPackageFile(file: File) {
         selectedFile = file
-        val info = AppInstaller.inspect(file)
+        val info = AppInstaller.inspect(this, file)
         selectedInfo = info
         hasExplicitStatus = false
 
