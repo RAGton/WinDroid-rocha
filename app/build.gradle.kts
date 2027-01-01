@@ -25,6 +25,28 @@ val buildToolsVer = providers.gradleProperty("w10m.buildTools").getOrElse("36.0.
 val ndkVer = providers.gradleProperty("w10m.ndk").getOrElse("28.2.13676358")
 val customJdk = providers.gradleProperty("w10m.jdk").orNull
 
+// Optional external release keystore configured in ~/.gradle/gradle.properties (or -Pw10m.keystore=...), never in git.
+fun expandUserHome(raw: String): File {
+    val home = System.getProperty("user.home")
+    val normalized = when {
+        raw.startsWith("~/") || raw.startsWith("~\\") -> home + raw.substring(1)
+        raw.contains("%USERPROFILE%", ignoreCase = true) -> raw.replace(Regex("%USERPROFILE%", RegexOption.IGNORE_CASE), Regex.escapeReplacement(home))
+        else -> raw
+    }
+    return File(normalized)
+}
+val releaseKeystorePath = providers.gradleProperty("w10m.keystore").orNull?.trim()?.takeIf { it.isNotEmpty() }
+val releaseKeystoreFile = releaseKeystorePath?.let(::expandUserHome)
+val releaseKeystorePass = providers.gradleProperty("w10m.keystorePassword").orNull?.takeIf { it.isNotEmpty() }
+    ?: providers.gradleProperty("w10m.keystorePasswordFile").orNull?.trim()?.takeIf { it.isNotEmpty() }
+        ?.let { passPath ->
+            val pf = expandUserHome(passPath)
+            require(pf.isFile) { "w10m.keystorePasswordFile not found: $pf" }
+            pf.readText(Charsets.UTF_8).trimEnd('\r', '\n')
+        }
+val releaseKeyAlias = providers.gradleProperty("w10m.keyAlias").getOrElse("windroid")
+val releaseKeyPass = providers.gradleProperty("w10m.keyPassword").orNull?.takeIf { it.isNotEmpty() } ?: releaseKeystorePass
+
 android {
     namespace = "run.w10m.app"
     compileSdk = compileSdkVer
@@ -51,13 +73,36 @@ android {
         targetCompatibility = JavaVersion.VERSION_21
     }
     buildFeatures { buildConfig = true }
+    signingConfigs {
+        if (releaseKeystoreFile != null) {
+            require(releaseKeystoreFile.isFile) { "w10m.keystore not found: $releaseKeystoreFile" }
+            require(!releaseKeystorePass.isNullOrEmpty()) {
+                "w10m.keystore is set ($releaseKeystoreFile), but neither w10m.keystorePassword nor w10m.keystorePasswordFile was provided"
+            }
+            create("release") {
+                storeFile = releaseKeystoreFile
+                storePassword = releaseKeystorePass
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPass
+                enableV1Signing = false
+                enableV2Signing = true
+                enableV3Signing = true
+            }
+        }
+    }
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
-            // For one's own phone. Releases are signed again with the project's key: scripts/sign_apk.sh.
-            signingConfig = signingConfigs["debug"]
+            // Uses external w10m.keystore from ~/.gradle/gradle.properties when configured;
+            // otherwise falls back explicitly to debug signing (CI re-signs via scripts/sign_apk.sh).
+            signingConfig = if (releaseKeystoreFile != null) {
+                signingConfigs["release"]
+            } else {
+                logger.lifecycle("w10m.keystore not set; falling back to debug signingConfig for release APK.")
+                signingConfigs["debug"]
+            }
         }
     }
     // The unpacker reads the pack inside of the APK, which works only when it is stored as it is.
