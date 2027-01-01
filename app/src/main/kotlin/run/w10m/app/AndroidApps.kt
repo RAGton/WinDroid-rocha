@@ -370,14 +370,54 @@ class AndroidApps(private val context: Context, private val session: Session) {
             if (user == me) soon(3000)
         }
     }
+    fun badgeCount(app: PhoneApp): Int =
+        NotificationBridgeService.badgeCountFor(app.key.substringBefore('/'))
+
     private var looks = false
+    private var badgeListening = false
+    private val lastBadgesSent = ConcurrentHashMap<String, Int>()
+    private val badgeListener: (List<NotificationBridgeService.Entry>, Map<String, Int>) -> Unit = { _, badges ->
+        publishNotificationBadges(badges)
+    }
     private var uninstalls: FileObserver? = null
+
+    private fun publishNotificationBadges(badges: Map<String, Int>) {
+        if (!on || session.state != Session.State.Running || !NotificationBridgeService.isEnabled(context)) return
+        val link = session.link ?: return
+        val activeIds = HashMap<String, Int>(badges.size)
+        for ((pkg, count) in badges) {
+            val id = Listed.id(pkg)
+            activeIds[id] = (activeIds[id] ?: 0) + count
+        }
+        // Clear any previously non-zero badge whose notifications were dismissed.
+        val toClear = lastBadgesSent.keys.filter { it !in activeIds }
+        for (id in toClear) {
+            if (lastBadgesSent.remove(id) != null) link.badge(id, 0)
+        }
+        for ((id, count) in activeIds) {
+            val prev = lastBadgesSent[id]
+            if (prev != count) {
+                lastBadgesSent[id] = count
+                link.badge(id, count)
+            }
+        }
+    }
 
     /** Whoever is off hears nothing. */
     private fun look() {
         if (on != looks) {
             looks = on
             if (on) launcher.registerCallback(phone, main) else launcher.unregisterCallback(phone)
+        }
+        val wantBadges = on && session.state == Session.State.Running && NotificationBridgeService.isEnabled(context)
+        if (wantBadges != badgeListening) {
+            badgeListening = wantBadges
+            if (wantBadges) {
+                NotificationBridgeService.addListener(badgeListener)
+            } else {
+                NotificationBridgeService.removeListener(badgeListener)
+                lastBadgesSent.clear()
+            }
         }
         if (!on || session.state != Session.State.Running) {
             uninstalls?.stopWatching()

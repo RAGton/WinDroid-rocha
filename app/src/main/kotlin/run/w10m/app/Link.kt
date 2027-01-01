@@ -70,6 +70,7 @@ class Link(private val name: String, private var width: Int, private var height:
     private val told = LinkedHashMap<Char, String>()
     private class Update(var text: String)
     private val updates = mutableMapOf<Char, Update>()
+    private val pendingBadges = mutableMapOf<String, Int>()
 
     init {
         Thread(::run, "link").start()
@@ -126,8 +127,44 @@ class Link(private val name: String, private var width: Int, private var height:
         }
     }
 
-    private companion object {
-        const val TOUCH_TAG = "W10M.touch"
+    companion object {
+        private const val TOUCH_TAG = "W10M.touch"
+        /** Unused socket line prefix for launcher unread badges (`U <appId> <count>`). Never use `B` (reserved for Battery). */
+        const val BADGE_PREFIX = 'U'
+        private val APP_ID = Regex("[A-Za-z0-9]{1,32}")
+
+        internal fun formatBadgeLine(appId: String, count: Int): String? {
+            if (!APP_ID.matches(appId)) return null
+            val clamped = count.coerceIn(0, 999)
+            return "$BADGE_PREFIX $appId $clamped"
+        }
+    }
+
+    /** Sends an opt-in unread badge count without blocking touch (`T`) events; coalesced per [appId]. */
+    fun badge(appId: String, count: Int) {
+        val line = formatBadgeLine(appId, count) ?: return
+        synchronized(this) {
+            if (socket == null) return
+            val alreadyQueued = appId in pendingBadges
+            pendingBadges[appId] = count.coerceIn(0, 999)
+            if (alreadyQueued) return
+        }
+        try {
+            out.execute {
+                val target: LocalSocket?
+                val text: String
+                synchronized(this) {
+                    val value = pendingBadges.remove(appId) ?: return@execute
+                    target = socket
+                    text = formatBadgeLine(appId, value) ?: return@execute
+                }
+                if (target != null && target === socket) {
+                    runCatching { target.outputStream.write("$text\n".toByteArray()) }
+                }
+            }
+        } catch (_: RejectedExecutionException) {
+            synchronized(this) { pendingBadges.remove(appId) }
+        }
     }
 
     /** Something that lasts: the battery, the network, the time zone (Device). The first letter is its kind. */
@@ -209,6 +246,7 @@ class Link(private val name: String, private var width: Int, private var height:
                     synchronized(this) {
                         socket = null
                         updates.clear()
+                        pendingBadges.clear()
                     }
                     listener.onGone(this)
                 }
