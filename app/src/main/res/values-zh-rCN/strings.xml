@@ -421,4 +421,15 @@
     <string name="android_home_on">把 Windows 用作主屏幕</string>
     <string name="android_home_about">Android 的主屏幕按钮会回到 Windows 的“开始”屏幕。Android 会再询问一次。此后 Windows 会在手机首次解锁后启动，并一直占用内存。</string>
     <string name="pinned_no_apps">请先解除固定：WinDroid 固定时，Android 不会打开其他应用。</string>
+
+    <!-- Launcher appearance -->
+    <string name="launcher_appearance">启动器外观</string>
+    <string name="launcher_blur">半透明窗口模糊</string>
+    <string name="launcher_blur_about">在设置与应用列表启用 Android 12–16 窗口背景模糊；省电模式禁用时自动回退为半透明背景。</string>
+    <string name="launcher_opacity">背景不透明度</string>
+    <string name="launcher_opacity_value">%1$d%%</string>
+    <string name="launcher_tile_layout">磁贴布局</string>
+    <string name="launcher_tile_compact">紧凑</string>
+    <string name="launcher_tile_standard">标准</string>
+    <string name="launcher_tile_wide">宽屏</string>
 </resources>

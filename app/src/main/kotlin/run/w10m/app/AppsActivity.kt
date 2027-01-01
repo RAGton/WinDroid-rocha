@@ -22,7 +22,7 @@ class AppsActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         look = Look(this)
-        window.setBackgroundDrawable(ColorDrawable(Color.BLACK))
+        LauncherStyle(this).applyWindowBackdrop(window, windowManager, look.chrome)
         val session = Session.get(this)
         rows = AppRows(this, look) { app ->
             setPadding(look.epx(12), look.epx(4), look.epx(12), look.epx(4))
@@ -54,6 +54,7 @@ class AppsActivity : Activity() {
     override fun onResume() {
         super.onResume()
         if (look.old()) return recreate()
+        LauncherStyle(this).applyWindowBackdrop(window, windowManager, look.chrome)
         thread {
             val apps = Session.get(this).androidApps.phoneApps()
             runOnUiThread { if (!isDestroyed) show(apps) }

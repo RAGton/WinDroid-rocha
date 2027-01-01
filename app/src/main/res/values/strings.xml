@@ -422,4 +422,15 @@
     <string name="android_home_on">Windows as the home screen</string>
     <string name="android_home_about">Android\'s Home button leads to Windows\' Start. Android asks once more. Windows then starts with the phone\'s first unlock and needs memory all the time.</string>
     <string name="pinned_no_apps">Unpin WinDroid first: Android opens no other app while it is pinned.</string>
+
+    <!-- Launcher appearance -->
+    <string name="launcher_appearance">Launcher appearance</string>
+    <string name="launcher_blur">Translucent window blur</string>
+    <string name="launcher_blur_about">Applies Android 12–16 behind-window blur to Settings and Apps with a translucent fallback when disabled by battery saver.</string>
+    <string name="launcher_opacity">Surface opacity</string>
+    <string name="launcher_opacity_value">%1$d%%</string>
+    <string name="launcher_tile_layout">Tile layout</string>
+    <string name="launcher_tile_compact">Compact</string>
+    <string name="launcher_tile_standard">Standard</string>
+    <string name="launcher_tile_wide">Wide</string>
 </resources>
