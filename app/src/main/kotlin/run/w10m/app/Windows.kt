@@ -110,7 +110,7 @@ class Windows(private val context: Context) {
         get() = choices.getBoolean("extend_into_cutout", false)
         set(on) = choices.edit().putBoolean("extend_into_cutout", on).apply()
 
-    /** Whether the host allows the Windows motor to run. */
+    /** Whether Windows may use the phone's vibration motor. */
     var guestVibration: Boolean
         get() = choices.getBoolean("guest_vibration", true)
         set(on) = choices.edit().putBoolean("guest_vibration", on).apply()

@@ -11,8 +11,8 @@ import android.util.Log
 
 /**
  * The phone's vibration motor for Windows: `V <strength>` turns it on, 1 to 100 percent strong, and `V 0` off
- * (kernel/src/nt/haptics.hpp). Windows keeps the time itself, and has its own switches for
- * ringing and the navigation bar; `enabled`, the app's switch, is for all programs.
+ * (kernel/src/nt/haptics.hpp). Windows keeps the time itself, and has its own switches for ringing and the navigation bar;
+ * `enabled`, the switch in this app's settings, is for all of it.
  */
 class Motor(context: Context, private var enabled: Boolean) {
     private val vibrator = vibrator(context)
@@ -32,7 +32,7 @@ class Motor(context: Context, private var enabled: Boolean) {
         if (runs && left > 0) main.postDelayed(off, left) else stop()
     }
 
-    /** Turning the host switch off stops a running motor and rejects further guest requests. */
+    /** Off ends a vibration at once, too. */
     @Synchronized
     fun setEnabled(yes: Boolean) {
         enabled = yes
