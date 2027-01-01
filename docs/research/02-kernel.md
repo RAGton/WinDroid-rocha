@@ -2266,6 +2266,7 @@ AudioSes, MobileUI, PlatformInterop, UIXAvatar.
   The app received the end 35 to 38 ms after the start in ten touches [measured, app].
 - **What needs nothing**: `HapticFeedbackSupported` counts as "yes" if it is missing. `RingerVibrateState` is 3 in the image: 0 is
   neither ringing nor vibrating, 1 only vibrating, 2 only ringing, 3 both [disassembly]. It belongs to the user.
+  It does not silence `VibrationDevice`: a program vibrates with 0 and 2 as with 3 [measured]. The app's own switch, "Allow Windows vibration", stops everything.
 - Test `haptics`: the answers of the device to a 64-bit and a 32-bit program, the values for the shell, and what a display is told
   of vibrations of several lengths, of two programs at once, of a handle that is closed and a process that is killed.
   The virtual machines have no motor: what it feels like can only be tried on a phone.

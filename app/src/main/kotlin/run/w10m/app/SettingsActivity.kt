@@ -575,6 +575,10 @@ class SettingsActivity : Activity() {
             addView(aotSummary, look.full(4))
             addView(aotButton, look.own(10))
             toggle(R.string.verbose_log, R.string.verbose_log_about, session.windows.verboseLog) { session.windows.verboseLog = it }
+            if (Motor.exists(this@SettingsActivity)) {
+                heading(R.string.settings_vibration)
+                toggle(R.string.guest_vibration, R.string.guest_vibration_about, session.windows.guestVibration, session::setGuestVibration)
+            }
             heading(R.string.sensors)
             toggle(R.string.share_sensors, R.string.share_sensors_about, session.windows.shareSensors) { on ->
                 session.windows.shareSensors = on
