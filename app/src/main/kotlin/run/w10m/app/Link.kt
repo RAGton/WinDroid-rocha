@@ -93,7 +93,42 @@ class Link(private val name: String, private var width: Int, private var height:
     }
 
     /** All fingers of one moment, each as `finger state x y`; the states are in docs/research/08-input.md. */
-    fun touch(ms: Long, fingers: List<String>) = send("T $ms ${fingers.size}" + fingers.joinToString("") { " $it" })
+    fun touch(ms: Long, fingers: List<String>) {
+        val line = "T $ms ${fingers.size}" + fingers.joinToString("") { " $it" }
+        if (!android.util.Log.isLoggable(TOUCH_TAG, android.util.Log.DEBUG)) {
+            send(line)
+            return
+        }
+        val isTapEdge = fingers.any { it.contains(" d ") || it.contains(" u ") || it.contains(" c ") }
+        if (!isTapEdge) {
+            send(line)
+            return
+        }
+        val enqueuedAt = System.nanoTime()
+        android.util.Log.d(TOUCH_TAG, "ts=$enqueuedAt link_enqueue evt=$ms line=$line")
+        try {
+            out.execute {
+                val writeStart = System.nanoTime()
+                val s = socket
+                if (s == null) {
+                    android.util.Log.w(TOUCH_TAG, "ts=$writeStart link_drop no_socket evt=$ms")
+                    return@execute
+                }
+                val result = runCatching { s.outputStream.write("$line\n".toByteArray()) }
+                val done = System.nanoTime()
+                android.util.Log.d(
+                    TOUCH_TAG,
+                    "ts=$done link_ack evt=$ms ok=${result.isSuccess} queue_ms=${(writeStart - enqueuedAt) / 1e6} write_ms=${(done - writeStart) / 1e6} err=${result.exceptionOrNull()?.message}",
+                )
+            }
+        } catch (_: RejectedExecutionException) {
+            android.util.Log.w(TOUCH_TAG, "ts=${System.nanoTime()} link_drop rejected evt=$ms")
+        }
+    }
+
+    private companion object {
+        const val TOUCH_TAG = "W10M.touch"
+    }
 
     /** Something that lasts: the battery, the network, the time zone (Device). The first letter is its kind. */
     fun tell(line: String) {

@@ -121,8 +121,16 @@ class Screen(context: Context) : SurfaceView(context), SurfaceHolder.Callback {
     /** Every finger that is down is named each time, with what has become of it; Windows takes ten. */
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
-        val f = frame ?: return true
-        if (width <= 0 || height <= 0) return true
+        val logTouch = Log.isLoggable(TOUCH_TAG, Log.DEBUG)
+        val f = frame
+        if (f == null) {
+            if (logTouch) Log.w(TOUCH_TAG, "ts=${System.nanoTime()} drop action=${e.actionMasked} reason=no_frame")
+            return true
+        }
+        if (width <= 0 || height <= 0) {
+            if (logTouch) Log.w(TOUCH_TAG, "ts=${System.nanoTime()} drop action=${e.actionMasked} reason=zero_size w=$width h=$height")
+            return true
+        }
         val changed = when (e.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> 'd'
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> 'u'
@@ -132,13 +140,21 @@ class Screen(context: Context) : SurfaceView(context), SurfaceHolder.Callback {
         }
         if (e.actionMasked == MotionEvent.ACTION_DOWN) began = e.y
         if (changed == 'm' && began - e.y > height / 80f) onPull((height - began) / width)
-        onTouch(e.eventTime, (0 until minOf(e.pointerCount, 10)).map { i ->
+        val fingers = (0 until minOf(e.pointerCount, 10)).map { i ->
             val state = if (changed == 'c' || i == e.actionIndex) changed else 'm'
             val x = (e.getX(i) * f.width / width).toInt().coerceIn(0, f.width - 1)
             val y = (e.getY(i) * f.height / height).toInt().coerceIn(0, f.height - 1)
             "${e.getPointerId(i)} $state $x $y"
-        })
+        }
+        if (logTouch && (changed == 'd' || changed == 'u' || changed == 'c')) {
+            Log.d(TOUCH_TAG, "ts=${System.nanoTime()} screen_dispatch evt=${e.eventTime} state=$changed view=${width}x$height frame=${f.width}x${f.height} fingers=$fingers")
+        }
+        onTouch(e.eventTime, fingers)
         return true
+    }
+
+    private companion object {
+        const val TOUCH_TAG = "W10M.touch"
     }
 
     fun release() {
