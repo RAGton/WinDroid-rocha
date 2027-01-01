@@ -1185,7 +1185,7 @@ that pacman does not go on, see section 5.
 
 ## 17. States that Android provides: battery, network, time zone, Wi-Fi
 
-The app tells the kernel with four kinds of lines, over the same channel as touches (08-input.md); the format is in
+The app tells the kernel with five kinds of lines, over the same channel as touches (08-input.md); the format is in
 `src/phone.hpp`:
 
 | Line | Contents |
@@ -1194,6 +1194,7 @@ The app tells the kernel with four kinds of lines, over the same channel as touc
 | `N <kind> <metered 0/1> <validated 0/1> <interface name or -> <sequence number>` | The kind `none` means no network; any difference from the previous line means that the addresses may have changed |
 | `Z <place>` | Android's time zone, such as `Europe/Berlin`; sent once more when the clock is changed |
 | `W <on 0/1> {<in use> <security> <dBm> <MHz> <name, hexadecimal>}…` | The Wi-Fi networks around, the one in use first. The names are not written to the log |
+| `C <cards> {<in service> <roaming> <bars 0–5> <radio> <MCC and MNC or -> <name, hexadecimal, or ->}…` | The SIM cards, see below. The operator is not written to the log |
 
 One more line is a command: **`X`** (the single letter) makes Windows shut down in an orderly way without asking the user. The
 kernel runs Microsoft's own `shutdown.exe /s /f /t 0` as SYSTEM: apps and services are all notified, each has its time, and the
@@ -1214,7 +1215,30 @@ cause has been found and is not in the kernel:
   restarts with it.
 - The real solution is for the kernel to answer in place of the modem "one slot, no card": `rilproxy.dll` waits for a device
   interface with `CM_Register_Notification`, and after opening it sends requests with `WriteFile` and receives answers and
-  notifications with `ReadFile`. The message format is not publicly documented. Left for after 0.7.
+  notifications with `ReadFile`. The message format is not publicly documented. Done since:
+  the next paragraph.
+
+**The SIM cards (`nt/ril.cpp`).** `\Device\PntRil` stands in for the modem. Its state is what Android tells every app without a
+permission (`Cellular.kt`): which places have a card that is ready, whether it is in service or roaming, the level of the signal, the
+radio, and the operator's name and number. Windows gets these, and is told of changes:
+
+| Request | Answer |
+|---|---|
+| 12 slots, 13 card, 21 lock | A card with one USIM application in each slot of a card, without its number (ICCID) and without a lock |
+| 44 registration, 45 signal | Status, radio, operator; the bars. No strength in dBm, no cell |
+| 8 equipment state | 2. With 3 the status bar shows a crossed-out signal whatever the registration says [measured] |
+| everything else: calls, messages, IMSI, service centre, PIN | Refused with 0x81000001. Android lets no app do these in Windows' place, and nothing is made up |
+
+- The bars need `WwanSvc`: it is the one that asks 44 and 45 (without it, always "no SIM") [measured]. The image has it disabled, and
+  `registry.cpp` lets it start, with `RpcSs` and `wcmsvc` as the only services before it; with Microsoft's list there are no bars
+  [measured]. There is no mobile network card: mobile data goes through Android, and Windows sees it as Ethernet. Of the driver of such
+  cards, `\Device\WwanProt`, there is only the answer that it has none: without the device the service ends with 4206 after its second
+  try, and the bars then hang on threads of a stopped service [measured].
+- Seen in the virtual machine with lines typed in: 0 to 5 bars, no service, roaming, no card, two cards, and each change between them while
+  Windows runs. The app's side with a real card is not measured.
+- Windows asks once how many slots there are. A second card that comes later shows after the next start of Windows.
+- A card that waits for its PIN counts as none. 5G alone is a radio that Windows does not know. Without one it shows a single bar whatever the
+  signal is [measured], so it is told LTE then.
 
 Without the app: there is no battery, and the time zone is taken from `TZ` or the system property when the session starts.
 

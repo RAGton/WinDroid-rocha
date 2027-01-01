@@ -2001,6 +2001,15 @@ static void mount_all() {
         if (const RegValue* v = reg_value(*mds, u"Start"); v && v->data.size() == 4 && v->data[0] == 4)
             set_dword(*mds, u"Start", 3);
     }
+    // 2c. The bars of the SIM cards in the status bar (nt/ril.cpp): WwanSvc asks for the registration and the signal, and full.toml
+    // disabled it (4) when there was no modem to ask. Of the services that it waits for, the drivers of a real modem are not there.
+    if (RegNode* wwan = reg_child(services, u"WwanSvc")) {
+        if (const RegValue* v = reg_value(*wwan, u"Start"); v && v->data.size() == 4 && v->data[0] == 4) {
+            static constexpr char16_t kNeeds[] = u"RpcSs\0wcmsvc\0";
+            set_dword(*wwan, u"Start", 2);
+            reg_set_value(*wwan, u"DependOnService", reg::REG_MULTI_SZ, reinterpret_cast<const u8*>(kNeeds), sizeof kNeeds);
+        }
+    }
     // 3. Tips (WhatsNew.Store.exe) and Settings -> System -> About (phoneinfo.dll) query DeviceTargetingInfo.
     // The phone's own maker, model and firmware from Android's properties, preserving any user-customized PhoneFriendlyName.
     // Every process does this for itself at its start, so only what stays the same while the phone is on may be used here.
