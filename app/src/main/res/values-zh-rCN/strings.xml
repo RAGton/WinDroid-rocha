@@ -273,6 +273,8 @@
     <string name="portal_stopped_hint">已关闭 · 开启后可用电脑或 Edge 浏览器互传文件与安装应用</string>
     <string name="portal_running_url">运行中（点击复制）：%1$s</string>
     <string name="portal_start_failed">无法启动网页设备门户服务。</string>
+    <string name="portal_lan">允许局域网访问（LAN）</string>
+    <string name="portal_lan_about">关闭（默认）：仅限本机访问（127.0.0.1）。开启：同一 Wi-Fi 下可通过带随机令牌的链接访问。</string>
 
     <string name="installer_title">安装 Windows 应用</string>
     <string name="installer_intent_label">WinDroid（安装 / 发送到 Windows）</string>

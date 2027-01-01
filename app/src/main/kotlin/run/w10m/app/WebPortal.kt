@@ -10,12 +10,18 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
 import java.net.Inet4Address
+import java.net.InetAddress
 import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.URLDecoder
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 
 /**
  * Lightweight on-demand HTTP Device Portal for WinDroid.
@@ -26,14 +32,42 @@ import java.util.concurrent.Executors
  * - Accessible from any PC/device on the same Wi-Fi (`http://<phone-ip>:8080`) or from Edge inside Windows (`http://127.0.0.1:8080`)
  */
 class WebPortal private constructor(private val context: Context) {
+    private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
     @Volatile var running: Boolean = false
         private set
     @Volatile var port: Int = DEFAULT_PORT
         private set
+    @Volatile var lanEnabled: Boolean = false
+        private set
+    @Volatile var authToken: String = ""
+        private set
+
+    /** User preference for LAN exposure (off by default). Rebinds immediately if currently running. */
+    var allowLan: Boolean
+        get() = prefs.getBoolean(KEY_ALLOW_LAN, false)
+        set(value) {
+            prefs.edit().putBoolean(KEY_ALLOW_LAN, value).apply()
+            synchronized(this) {
+                if (running && lanEnabled != value) {
+                    stop()
+                    start(value)
+                } else {
+                    notifyListeners()
+                }
+            }
+        }
 
     private var server: ServerSocket? = null
     private var acceptThread: Thread? = null
-    private val pool = Executors.newCachedThreadPool()
+    private val pool = ThreadPoolExecutor(
+        PORTAL_CORE_THREADS,
+        PORTAL_MAX_THREADS,
+        30L,
+        TimeUnit.SECONDS,
+        ArrayBlockingQueue(PORTAL_QUEUE_CAPACITY),
+        ThreadPoolExecutor.AbortPolicy(),
+    )
     private val listeners = CopyOnWriteArrayList<() -> Unit>()
 
     fun addListener(l: () -> Unit) {
@@ -49,21 +83,37 @@ class WebPortal private constructor(private val context: Context) {
     }
 
     @Synchronized
-    fun start(): Boolean {
-        if (running) return true
-        val sock = openServerSocket() ?: return false
+    fun start(allowLan: Boolean = this.allowLan): Boolean {
+        if (running) {
+            if (lanEnabled == allowLan) return true
+            stop()
+        }
+        lanEnabled = allowLan
+        authToken = if (allowLan) generateToken() else ""
+        val bindAddr = if (allowLan) InetAddress.getByName("0.0.0.0") else InetAddress.getByName("127.0.0.1")
+        val sock = openServerSocket(bindAddr) ?: return false
         server = sock
         port = sock.localPort
         running = true
         acceptThread = Thread({
-            Log.i(TAG, "Web Portal listening on port $port")
+            Log.i(TAG, "Web Portal listening on ${bindAddr.hostAddress}:$port (lan=$allowLan)")
             while (running) {
                 val client = try {
                     sock.accept()
                 } catch (_: IOException) {
                     break
                 }
-                pool.execute { handleClient(client) }
+                try {
+                    pool.execute { handleClient(client) }
+                } catch (_: RejectedExecutionException) {
+                    Log.w(TAG, "Web Portal busy, rejecting connection")
+                    runCatching {
+                        client.use { s ->
+                            val out = BufferedOutputStream(s.getOutputStream())
+                            sendJson(out, 503, """{"error":"Server busy"}""")
+                        }
+                    }
+                }
             }
             running = false
             notifyListeners()
@@ -76,6 +126,7 @@ class WebPortal private constructor(private val context: Context) {
     fun stop() {
         if (!running && server == null) return
         running = false
+        authToken = ""
         runCatching { server?.close() }
         server = null
         acceptThread = null
@@ -84,33 +135,37 @@ class WebPortal private constructor(private val context: Context) {
 
     fun urls(): List<String> {
         val list = mutableListOf<String>()
-        runCatching {
-            val ifaces = NetworkInterface.getNetworkInterfaces()
-            while (ifaces != null && ifaces.hasMoreElements()) {
-                val iface = ifaces.nextElement()
-                if (!iface.isUp || iface.isLoopback) continue
-                val addrs = iface.inetAddresses
-                while (addrs.hasMoreElements()) {
-                    val a = addrs.nextElement()
-                    if (a is Inet4Address && !a.isLoopbackAddress) {
-                        list += "http://${a.hostAddress}:$port"
+        val lan = lanEnabled
+        val tok = authToken
+        if (lan) {
+            runCatching {
+                val ifaces = NetworkInterface.getNetworkInterfaces()
+                while (ifaces != null && ifaces.hasMoreElements()) {
+                    val iface = ifaces.nextElement()
+                    if (!iface.isUp || iface.isLoopback) continue
+                    val addrs = iface.inetAddresses
+                    while (addrs.hasMoreElements()) {
+                        val a = addrs.nextElement()
+                        if (a is Inet4Address && !a.isLoopbackAddress) {
+                            list += formatPortalUrl(a.hostAddress ?: continue, port, lan, tok)
+                        }
                     }
                 }
             }
         }
-        list += "http://127.0.0.1:$port"
+        list += formatPortalUrl("127.0.0.1", port, lan, tok)
         return list.distinct()
     }
 
-    fun primaryUrl(): String = urls().firstOrNull() ?: "http://127.0.0.1:$port"
+    fun primaryUrl(): String = urls().firstOrNull() ?: formatPortalUrl("127.0.0.1", port, lanEnabled, authToken)
 
-    private fun openServerSocket(): ServerSocket? {
+    private fun openServerSocket(bindAddr: InetAddress): ServerSocket? {
         for (p in DEFAULT_PORT..(DEFAULT_PORT + 10)) {
             runCatching {
-                return ServerSocket(p).apply { reuseAddress = true }
+                return ServerSocket(p, PORTAL_BACKLOG, bindAddr).apply { reuseAddress = true }
             }
         }
-        return runCatching { ServerSocket(0) }.getOrNull()
+        return runCatching { ServerSocket(0, PORTAL_BACKLOG, bindAddr) }.getOrNull()
     }
 
     private fun handleClient(socket: Socket) {
@@ -134,6 +189,11 @@ class WebPortal private constructor(private val context: Context) {
                 val contentLength = headers["content-length"]?.toLongOrNull() ?: 0L
                 val path = rawTarget.substringBefore('?')
                 val query = parseQuery(rawTarget.substringAfter('?', ""))
+
+                if (!checkRequestAccess(lanEnabled, path, authToken, headers, query)) {
+                    sendJson(output, 401, """{"error":"Unauthorized"}""")
+                    return
+                }
 
                 when {
                     method == "GET" && (path == "/" || path == "/index.html") ->
@@ -173,8 +233,7 @@ class WebPortal private constructor(private val context: Context) {
 
     private fun resolvePublicPath(rel: String): Pair<File, File>? {
         val pub = WindowsFiles.publicRoot(context) ?: return null
-        val clean = rel.replace('\\', '/').trim('/')
-        val target = if (clean.isEmpty()) pub else File(pub, clean)
+        val target = resolveSafeChild(pub, rel) ?: return null
         if (!WindowsFiles.isInside(pub, target)) return null
         return pub to target
     }
@@ -213,10 +272,15 @@ class WebPortal private constructor(private val context: Context) {
 
     private fun handleUpload(input: BufferedInputStream, out: BufferedOutputStream, len: Long, dir: String, rawName: String) {
         val (_, folder) = resolvePublicPath(dir.ifBlank { "Downloads" })
-            ?: return sendJson(out, 400, """{"error":"Windows drive not ready"}""")
+            ?: return sendJson(out, 400, """{"error":"Windows drive not ready or invalid path"}""")
         folder.mkdirs()
-        val name = rawName.substringAfterLast('/').substringAfterLast('\\').ifBlank { "upload_${System.currentTimeMillis()}" }
+        val name = if (rawName.isBlank()) {
+            "upload_${System.currentTimeMillis()}"
+        } else {
+            sanitizeFileName(rawName) ?: return sendJson(out, 400, """{"error":"Invalid file name"}""")
+        }
         val dst = WindowsFiles.uniqueFile(folder, name)
+        if (!WindowsFiles.isInside(folder, dst)) return sendJson(out, 400, """{"error":"Invalid path"}""")
         val tmp = File(folder, ".${dst.name}.part")
         try {
             copyExact(input, tmp, len)
@@ -231,7 +295,9 @@ class WebPortal private constructor(private val context: Context) {
     private fun handleMkdir(out: BufferedOutputStream, dir: String, name: String) {
         val (_, folder) = resolvePublicPath(dir.ifBlank { "Downloads" })
             ?: return sendJson(out, 400, """{"error":"Invalid path"}""")
-        val clean = SharedFiles.named(name)
+        val sanitized = sanitizeFileName(name)
+            ?: return sendJson(out, 400, """{"error":"Invalid folder name"}""")
+        val clean = SharedFiles.named(sanitized)
         val target = File(folder, clean)
         if (!WindowsFiles.isInside(folder, target)) return sendJson(out, 400, """{"error":"Invalid folder name"}""")
         if (!target.mkdirs() && !target.isDirectory) return sendJson(out, 500, """{"error":"Could not create folder"}""")
@@ -251,9 +317,14 @@ class WebPortal private constructor(private val context: Context) {
     private fun handleInstall(input: BufferedInputStream, out: BufferedOutputStream, len: Long, rawName: String, modeStr: String) {
         val downloads = WindowsFiles.publicFolder(context, "Downloads")
             ?: return sendJson(out, 400, """{"error":"Windows drive not ready"}""")
-        val name = rawName.substringAfterLast('/').substringAfterLast('\\').ifBlank { "app.appx" }
+        val name = if (rawName.isBlank()) {
+            "app.appx"
+        } else {
+            sanitizeFileName(rawName) ?: return sendJson(out, 400, """{"error":"Invalid file name"}""")
+        }
         val tmpDir = File(context.cacheDir, "portal_install").apply { mkdirs() }
         val staged = WindowsFiles.uniqueFile(tmpDir, name)
+        if (!WindowsFiles.isInside(tmpDir, staged)) return sendJson(out, 400, """{"error":"Invalid path"}""")
         try {
             if (len > 0L) {
                 copyExact(input, staged, len)
@@ -336,8 +407,10 @@ class WebPortal private constructor(private val context: Context) {
         val reason = when (code) {
             200 -> "OK"
             400 -> "Bad Request"
+            401 -> "Unauthorized"
             403 -> "Forbidden"
             404 -> "Not Found"
+            503 -> "Service Unavailable"
             else -> "Internal Server Error"
         }
         val hdr = "HTTP/1.1 $code $reason\r\nContent-Type: $mime\r\nContent-Length: ${data.size}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
@@ -363,13 +436,85 @@ class WebPortal private constructor(private val context: Context) {
 
     companion object {
         private const val TAG = "W10M.Portal"
+        private const val PREFS = "web_portal"
+        private const val KEY_ALLOW_LAN = "allow_lan"
         const val DEFAULT_PORT = 8080
+        private const val PORTAL_CORE_THREADS = 4
+        private const val PORTAL_MAX_THREADS = 8
+        private const val PORTAL_QUEUE_CAPACITY = 16
+        private const val PORTAL_BACKLOG = 16
         private var instance: WebPortal? = null
 
         fun get(context: Context): WebPortal =
             instance ?: synchronized(this) { instance ?: WebPortal(context.applicationContext).also { instance = it } }
 
-        private val HTML_PAGE = """<!doctype html>
+        internal fun formatPortalUrl(host: String, port: Int, lanEnabled: Boolean, token: String): String =
+            if (lanEnabled && token.isNotEmpty()) "http://$host:$port/?token=$token" else "http://$host:$port"
+
+        internal fun generateToken(): String {
+            val bytes = ByteArray(24)
+            SecureRandom().nextBytes(bytes)
+            return bytes.joinToString("") { "%02x".format(it) }
+        }
+
+        internal fun extractToken(headers: Map<String, String>, query: Map<String, String>): String? {
+            val auth = headers["authorization"]
+            if (auth != null && auth.startsWith("Bearer ", ignoreCase = true)) {
+                return auth.substring(7).trim()
+            }
+            return headers["x-windroid-token"] ?: query["token"]
+        }
+
+        internal fun isTokenAuthorized(expected: String, provided: String?): Boolean {
+            if (expected.isEmpty() || provided.isNullOrEmpty()) return false
+            return MessageDigest.isEqual(
+                expected.toByteArray(Charsets.UTF_8),
+                provided.toByteArray(Charsets.UTF_8),
+            )
+        }
+
+        internal fun checkRequestAccess(
+            lanEnabled: Boolean,
+            path: String,
+            expectedToken: String,
+            headers: Map<String, String>,
+            query: Map<String, String>,
+        ): Boolean {
+            if (!lanEnabled) return true
+            if (path == "/" || path == "/index.html") return true
+            return isTokenAuthorized(expectedToken, extractToken(headers, query))
+        }
+
+        /** Rejects traversal segments (`..`), null bytes, absolute paths, and Windows drive prefixes. */
+        internal fun isSafeRelativePath(raw: String): Boolean {
+            if (raw.contains('\u0000')) return false
+            val normalized = raw.replace('\\', '/')
+            if (normalized.startsWith("/")) return false
+            if (normalized.length >= 2 && normalized[1] == ':') return false
+            val segments = normalized.split('/')
+            return segments.none { it == ".." }
+        }
+
+        /** Resolves [rel] inside [root] and ensures canonical path containment across OS separators. */
+        internal fun resolveSafeChild(root: File, rel: String): File? {
+            if (!isSafeRelativePath(rel)) return null
+            val clean = rel.replace('\\', '/').trim('/')
+            val target = if (clean.isEmpty()) root else File(root, clean)
+            val baseCanon = runCatching { root.canonicalPath.trimEnd('/', '\\') }.getOrNull() ?: return null
+            val targetCanon = runCatching { target.canonicalPath }.getOrNull() ?: return null
+            if (targetCanon != baseCanon && !targetCanon.startsWith("$baseCanon${File.separator}")) return null
+            return target
+        }
+
+        /** Rejects null bytes, empty names, and exact `.` or `..` segments while allowing multi-dot filenames (`app..v2.zip`). */
+        internal fun sanitizeFileName(rawName: String): String? {
+            if (rawName.contains('\u0000')) return null
+            val base = rawName.substringAfterLast('/').substringAfterLast('\\').trim()
+            if (base.isEmpty() || base == "." || base == "..") return null
+            return base
+        }
+
+        internal val HTML_PAGE = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>WinDroid Device Portal</title>
 <style>
@@ -423,9 +568,19 @@ select,input[type=text]{background:#101010;color:var(--tx);border:1px solid var(
 </main>
 <script>
 let curDir='Downloads';
+const portalToken=new URLSearchParams(window.location.search).get('token')||'';
+function apiFetch(u,o){
+  const opts=Object.assign({},o||{});
+  const h=Object.assign({},opts.headers||{});
+  if(portalToken)h['X-WinDroid-Token']=portalToken;
+  opts.headers=h;
+  return fetch(u,opts);
+}
 function fmtSize(n){if(n<1024)return n+' B';if(n<1048576)return (n/1024).toFixed(1)+' KB';return (n/1048576).toFixed(2)+' MB';}
 async function init(){
-  const r=await fetch('/api/info');const d=await r.json();
+  const r=await apiFetch('/api/info');
+  if(r.status===401){document.getElementById('status').textContent='Unauthorized: open the full link with ?token=... from WinDroid Settings';return;}
+  const d=await r.json();
   document.getElementById('status').textContent=d.running?'Windows is running':'Windows is off (uploads & queued installs still work)';
   const tabs=document.getElementById('folderTabs');tabs.innerHTML='';
   (d.folders||['Downloads','Documents','Pictures','Videos','Music']).forEach(f=>{
@@ -437,7 +592,9 @@ async function init(){
 async function loadDir(dir){
   curDir=dir;document.getElementById('curDir').textContent=dir||'Public';
   document.querySelectorAll('#folderTabs button').forEach(b=>b.classList.toggle('on',b.textContent===dir));
-  const r=await fetch('/api/files?dir='+encodeURIComponent(dir));const d=await r.json();
+  const r=await apiFetch('/api/files?dir='+encodeURIComponent(dir));
+  if(!r.ok)return;
+  const d=await r.json();
   const box=document.getElementById('fileList');box.innerHTML='';
   if(dir.includes('/')){
     const up=dir.split('/').slice(0,-1).join('/');
@@ -453,10 +610,10 @@ async function loadDir(dir){
     const acts=document.createElement('div');acts.style.display='flex';acts.style.gap='6px';
     if(!it.dir){
       const dl=document.createElement('a');dl.className='btn';dl.textContent='Download';
-      dl.href='/api/download?path='+encodeURIComponent(it.path);acts.appendChild(dl);
+      dl.href='/api/download?path='+encodeURIComponent(it.path)+(portalToken?'&token='+encodeURIComponent(portalToken):'');acts.appendChild(dl);
     }
     const del=document.createElement('button');del.className='danger';del.textContent='Delete';
-    del.onclick=async()=>{if(!confirm('Delete '+it.name+'?'))return;await fetch('/api/files?path='+encodeURIComponent(it.path),{method:'DELETE'});loadDir(curDir);};
+    del.onclick=async()=>{if(!confirm('Delete '+it.name+'?'))return;await apiFetch('/api/files?path='+encodeURIComponent(it.path),{method:'DELETE'});loadDir(curDir);};
     acts.appendChild(del);row.appendChild(left);row.appendChild(acts);box.appendChild(row);
   });
   if(!(d.items||[]).length)box.innerHTML='<div class="meta" style="padding:12px">Folder is empty</div>';
@@ -464,13 +621,13 @@ async function loadDir(dir){
 async function uploadFiles(files){
   for(const f of files){
     document.getElementById('status').textContent='Uploading '+f.name+'...';
-    await fetch('/api/upload?dir='+encodeURIComponent(curDir)+'&name='+encodeURIComponent(f.name),{method:'POST',body:f});
+    await apiFetch('/api/upload?dir='+encodeURIComponent(curDir)+'&name='+encodeURIComponent(f.name),{method:'POST',body:f});
   }
   document.getElementById('upFiles').value='';init();
 }
 async function newFolder(){
   const n=prompt('New folder name:');if(!n)return;
-  await fetch('/api/mkdir?dir='+encodeURIComponent(curDir)+'&name='+encodeURIComponent(n),{method:'POST'});
+  await apiFetch('/api/mkdir?dir='+encodeURIComponent(curDir)+'&name='+encodeURIComponent(n),{method:'POST'});
   loadDir(curDir);
 }
 async function installApp(){
@@ -478,7 +635,7 @@ async function installApp(){
   if(!f){out.textContent='Please pick a package file first.';return;}
   out.textContent='Uploading '+f.name+'...';
   const mode=document.getElementById('appMode').value;
-  const r=await fetch('/api/install?name='+encodeURIComponent(f.name)+'&mode='+encodeURIComponent(mode),{method:'POST',body:f});
+  const r=await apiFetch('/api/install?name='+encodeURIComponent(f.name)+'&mode='+encodeURIComponent(mode),{method:'POST',body:f});
   const d=await r.json();
   if(!d.ok){out.textContent='Failed: '+(d.error||'unknown');return;}
   out.textContent=d.windowsRunning?'Installing in Windows ('+d.jobId+')...':'Queued ('+d.jobId+'). Start Windows to complete install.';
@@ -488,13 +645,13 @@ async function pollJob(id){
   const out=document.getElementById('installOut');
   for(let i=0;i<180;i++){
     await new Promise(r=>setTimeout(r,1000));
-    const r=await fetch('/api/job?id='+encodeURIComponent(id));if(!r.ok)continue;
+    const r=await apiFetch('/api/job?id='+encodeURIComponent(id));if(!r.ok)continue;
     const st=await r.json();
     out.textContent='['+st.state+'] '+st.step+(st.method?' ('+st.method+')':'')+': '+st.message+(st.hr&&st.hr!=='0x00000000'?' ['+st.hr+']':'');
     if(st.state==='done'||st.state==='error')return;
   }
 }
-async function loadLog(){const r=await fetch('/api/log');document.getElementById('logBox').textContent=await r.text();}
+async function loadLog(){const r=await apiFetch('/api/log');if(r.ok)document.getElementById('logBox').textContent=await r.text();}
 function esc(s){return s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
 const dz=document.getElementById('dropZone');
 dz.ondragover=e=>{e.preventDefault();dz.classList.add('over');};

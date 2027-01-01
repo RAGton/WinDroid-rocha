@@ -117,6 +117,7 @@ class SettingsActivity : Activity() {
 
     // Files & Windows Apps
     private lateinit var portalToggle: Toggle
+    private lateinit var portalLanToggle: Toggle
     private lateinit var portalStatus: TextView
     private var portalSyncing = false
 
@@ -816,12 +817,17 @@ class SettingsActivity : Activity() {
         portalToggle = Toggle(this, look, getString(R.string.portal_title), portal.running) { on ->
             if (portalSyncing) return@Toggle
             if (on) {
-                if (!portal.start()) {
+                if (!portal.start(portal.allowLan)) {
                     Toast.makeText(this, R.string.portal_start_failed, Toast.LENGTH_LONG).show()
                 }
             } else {
                 portal.stop()
             }
+            showPortalState()
+        }
+        portalLanToggle = Toggle(this, look, getString(R.string.portal_lan), portal.allowLan) { on ->
+            if (portalSyncing) return@Toggle
+            portal.allowLan = on
             showPortalState()
         }
         return page(Page.FILES) {
@@ -836,6 +842,13 @@ class SettingsActivity : Activity() {
             heading(R.string.portal_title)
             addView(portalToggle, look.own(8))
             addView(portalStatus, look.full(6))
+            addView(look.text().apply {
+                setText(R.string.portal_lan)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                know(R.string.portal_lan, this, R.string.portal_lan_about)
+            }, look.full(12))
+            addView(portalLanToggle, look.own(2))
+            addView(look.text(13f, look.soft).apply { setText(R.string.portal_lan_about) }, look.full(4))
         }
     }
 
@@ -848,6 +861,7 @@ class SettingsActivity : Activity() {
         val portal = WebPortal.get(this)
         portalSyncing = true
         portalToggle.isChecked = portal.running
+        portalLanToggle.isChecked = portal.allowLan
         portalSyncing = false
         if (portal.running) {
             val urls = portal.urls().joinToString(" · ")

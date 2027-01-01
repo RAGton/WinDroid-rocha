@@ -1,0 +1,4 @@
+<resources>
+    <string name="portal_lan">Permitir acesso pela rede (LAN)</string>
+    <string name="portal_lan_about">Desligado (padrão): acessível apenas neste aparelho (127.0.0.1). Ligado: acessível no Wi-Fi com um token aleatório no link.</string>
+</resources>
