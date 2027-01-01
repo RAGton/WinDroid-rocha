@@ -11,16 +11,17 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 /**
- * Selects the source for GitHub Release downloads (both Windows images and in-app APK updates) by itself: direct
- * `github.com`, or the fastest reachable public GitHub proxy. The user is not asked: which one is fast changes by the hour.
+ * Opens direct `github.com` HTTPS connections for GitHub Release downloads (both Windows images and in-app APK updates).
+ * Public third-party GitHub proxies are disabled so release assets and manifests come only from official GitHub.
  *
- * Adapted from the mirror-probing and failover design of WindySha/Ditto (`PackageMirrors` / `UpdateClient`).
+ * Adapted from the connection and probe design of WindySha/Ditto (`PackageMirrors` / `UpdateClient`).
  */
 class GitHubMirrors(context: Context, val repo: String) {
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     val official: String = "https://github.com/$repo"
-    val proxies: List<String> = GITHUB_PROXIES.map { it + official }
+    // Public third-party proxies are disabled by default; only direct GitHub is used.
+    val proxies: List<String> = emptyList()
 
     @Volatile private var activeConnection: HttpURLConnection? = null
 
@@ -84,7 +85,7 @@ class GitHubMirrors(context: Context, val repo: String) {
                 null
             }
 
-            // Fast path: if official GitHub answers within GOOD_ENOUGH_MS, use it directly without probing proxies.
+            // Fast path: if official GitHub answers within GOOD_ENOUGH_MS, return immediately.
             if (officialFuture != null) {
                 val quick = runCatching { officialFuture.get(GOOD_ENOUGH_MS, TimeUnit.MILLISECONDS) }.getOrNull()
                 when (quick) {
@@ -93,7 +94,7 @@ class GitHubMirrors(context: Context, val repo: String) {
                         return official
                     }
                     ProbeResult.NotFound -> {
-                        // Official GitHub itself answered 404 fast: the asset is missing, no need to probe proxies.
+                        // Official GitHub itself answered 404 fast: the asset is missing.
                         Log.i(TAG, "mirror choice: ${hostOf(official)} returned 404")
                         return official
                     }
@@ -239,23 +240,6 @@ class GitHubMirrors(context: Context, val repo: String) {
 
         private const val MAX_REDIRECTS = 8
         private val REDIRECT_CODES = setOf(301, 302, 303, 307, 308)
-
-        /**
-         * Public GitHub release proxies (from WindySha/Ditto `PackageMirrors`), verified before use.
-         * Each accepts the full `https://github.com/...` URL appended directly after its prefix.
-         */
-        val GITHUB_PROXIES = listOf(
-            "https://gh-proxy.com/",
-            "https://ghproxy.net/",
-            "https://ghfast.top/",
-            "https://cdn.gh-proxy.com/",
-            "https://hk.gh-proxy.com/",
-            "https://cors.isteed.cc/",
-            "https://gh.monlor.com/",
-            "https://fastgit.cc/",
-            "https://github.ednovas.xyz/",
-            "https://gh.llkk.cc/",
-        )
 
         fun urlOf(base: String, path: String): String = "${base.trimEnd('/')}/${path.trimStart('/')}"
 
