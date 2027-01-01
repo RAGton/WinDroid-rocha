@@ -3,6 +3,7 @@ package run.w10m.app
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.ColorStateList
+import android.util.Log
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
@@ -104,8 +105,10 @@ class Gear(context: Context, private val look: Look, private val screen: Screen,
 
     @SuppressLint("ClickableViewAccessibility") // a tap goes to performClick()
     override fun onTouchEvent(e: MotionEvent): Boolean {
+        val logTouch = Log.isLoggable(TOUCH_TAG, Log.DEBUG)
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                if (logTouch) Log.d(TOUCH_TAG, "ts=${System.nanoTime()} gear_down shown=$shown x=${e.x} y=${e.y}")
                 began?.recycle()
                 began = MotionEvent.obtain(e)
                 passes = false
@@ -114,16 +117,21 @@ class Gear(context: Context, private val look: Look, private val screen: Screen,
             MotionEvent.ACTION_MOVE, MotionEvent.ACTION_POINTER_DOWN -> if (!passes) began?.let {
                 if (e.actionMasked != MotionEvent.ACTION_MOVE || hypot(e.x - it.x, e.y - it.y) > far) {
                     passes = true
+                    if (logTouch) Log.d(TOUCH_TAG, "ts=${System.nanoTime()} gear_pass_to_screen")
                     pass(it)
                 }
             }
-            MotionEvent.ACTION_UP -> if (!passes) performClick()
+            MotionEvent.ACTION_UP -> if (!passes) {
+                if (logTouch) Log.d(TOUCH_TAG, "ts=${System.nanoTime()} gear_click shown=$shown")
+                performClick()
+            }
         }
         if (passes) pass(e)
         return true
     }
 
     private companion object {
+        const val TOUCH_TAG = "W10M.touch"
         /** So long it is to be seen in ms: when Windows has started, and later. */
         const val FIRST = 5000L
         const val AGAIN = 3000L
