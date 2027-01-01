@@ -13,7 +13,7 @@
 // since there a window never changed. Here Windows makes the window smaller afterwards, by the height of the navigation bar: the picture is
 // then squeezed, and a touch counts for a place that lies up to 6% of the screen beside the finger. [measured with a game of 2015]
 //
-// What a game made with XNA needs is further down. docs/research/11-apps.md, section 10, has the whole story.
+// What a game made with XNA needs is further down. docs/research/11-apps.md, section 8, has the whole story.
 #include <windows.h>
 
 extern "C" LONG WINAPI GetCurrentPackageId(UINT32* size, BYTE* to);

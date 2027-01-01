@@ -320,6 +320,7 @@
     <string name="install_hint_compat">提示：安装包可能是 x86/x64 架构或包含不支持的系统权限，Windows 10 Mobile 需要 ARM / ARM64 / Neutral 架构。</string>
     <string name="install_hint_open">提示：Windows 无法直接解析该安装包，建议切换为“开发者模式”解包安装。</string>
     <string name="install_hint_version">提示：系统中已存在更高版本或不同签名的同包名应用，请先在 Windows 中卸载旧版本再重试。</string>
+    <string name="install_hint_too_many">提示：Windows 最多允许安装 20 个商店以外的应用（包括 WinDroid 自带的应用），现在已经没有空位。请先在 Windows 中卸载一个不再需要的应用，再重试。</string>
 
     <string name="send_to_windows_title">发送到 Windows</string>
     <string name="send_to_windows_summary">准备将 %1$d 个文件%2$s 复制到 Windows：</string>

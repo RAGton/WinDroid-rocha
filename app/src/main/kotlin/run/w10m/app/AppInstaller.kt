@@ -389,6 +389,7 @@ object AppInstaller {
      * writes the `.job` file into `C:\Data\Programs\W10MSideload\Queue\`, and triggers Windows `setup.exe`
      * if Windows is currently running.
      */
+    @Synchronized  // the page and the web portal: a package that is still being prepared has no job yet
     fun prepareAndQueue(
         context: Context,
         sourceFile: File,
@@ -399,10 +400,37 @@ object AppInstaller {
         val drive = Windows(context).drive
         if (!drive.isDirectory) throw IOException("Windows drive is not unpacked yet")
 
+        deleteFinishedStages(context)
         val jobId = "${System.currentTimeMillis()}_${(1000..9999).random()}"
         val stage = File(stageDir(context), jobId).apply { mkdirs() }
         writeInitialStatus(context, jobId, "Preparing package...")
+        try {
+            prepareAndQueue(context, drive, jobId, stage, sourceFile, mode, extraDeps, extraCert)
+        } catch (e: Exception) {  // Windows never hears of this one
+            stage.deleteRecursively()
+            File(statusDir(context), "$jobId.txt").delete()
+            throw e
+        }
+        triggerIfRunning(context)
+        return jobId
+    }
 
+    /** The copies of packages that Windows is done with: setup.exe deletes the job last. */
+    private fun deleteFinishedStages(context: Context) {
+        for (stage in stageDir(context).listFiles().orEmpty())
+            if (!File(queueDir(context), "${stage.name}.job").exists()) stage.deleteRecursively()
+    }
+
+    private fun prepareAndQueue(
+        context: Context,
+        drive: File,
+        jobId: String,
+        stage: File,
+        sourceFile: File,
+        mode: Mode,
+        extraDeps: List<File>,
+        extraCert: File?,
+    ) {
         val collectedDeps = mutableListOf<File>()
         val collectedLooseDeps = mutableListOf<File>()
         var certFile: File? = extraCert?.takeIf { it.isFile }?.let { copyInto(it, stage) }
@@ -435,8 +463,7 @@ object AppInstaller {
                     "cert" to WindowsFiles.toWindowsPath(drive, mainFile),
                 ),
             )
-            triggerIfRunning(context)
-            return jobId
+            return
         }
 
         val info = inspect(context, mainFile)
@@ -524,8 +551,6 @@ object AppInstaller {
         if (phoneCapabilities.isNotEmpty()) fields["capabilities"] = phoneCapabilities.joinToString(";")
 
         writeJob(context, jobId, fields)
-        triggerIfRunning(context)
-        return jobId
     }
 
     fun triggerIfRunning(context: Context): Boolean {
@@ -563,6 +588,7 @@ object AppInstaller {
             "0x80073cfd" -> context.getString(R.string.install_hint_compat)
             "0x80073cf0" -> context.getString(R.string.install_hint_open)
             "0x80073d06" -> context.getString(R.string.install_hint_version)
+            "0x80073d11" -> context.getString(R.string.install_hint_too_many)
             else -> null
         }
         return buildString {

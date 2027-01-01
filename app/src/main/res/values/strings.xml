@@ -321,6 +321,7 @@
     <string name="install_hint_compat">Tip: Package may target x86/x64 or an unsupported Windows capability. Windows 10 Mobile requires ARM, ARM64, or Neutral packages.</string>
     <string name="install_hint_open">Tip: Windows could not open the package archive. Try “Developer Mode” to unpack it first.</string>
     <string name="install_hint_version">Tip: A newer or differently signed version is already installed. Uninstall the old version in Windows first, then retry.</string>
+    <string name="install_hint_too_many">Tip: Windows allows 20 apps from outside the Store, WinDroid’s own among them, and there is no place left. Uninstall one that you no longer need in Windows, then try again.</string>
 
     <string name="send_to_windows_title">Send to Windows</string>
     <string name="send_to_windows_summary">Ready to copy %1$d file(s)%2$s into Windows:</string>

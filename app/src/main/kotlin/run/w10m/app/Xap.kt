@@ -14,7 +14,7 @@ import java.util.Locale
  *
  * Windows has an installer of its own for them. It asks for the Store's licence, which these files do not have, and WinDroid leaves that
  * alone. But the app model of Windows 10 runs the same programs, if a manifest of its own kind says what there is to run. So the
- * folder gets an AppxManifest.xml with what the WMAppManifest.xml says (docs/research/11-apps.md, section 10):
+ * folder gets an AppxManifest.xml with what the WMAppManifest.xml says (docs/research/11-apps.md, section 8):
  *  - An app with a program of its own ("Modern Native") is an ordinary package then. Its WMAppManifest.xml has to go: with it Windows
  *    takes the app for a Silverlight one. It gets our AgHostSvcs.dll (kernel/driver/phone8), by which it learns its product id.
  *  - A Silverlight app is run by Windows' AGHost.exe, which reads the WMAppManifest.xml, and only one of the version 8.1.
