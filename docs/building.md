@@ -59,8 +59,8 @@ Android takes an update only if it is signed with the key of the version before,
   or the other way round, without uninstalling, which deletes Windows with all its files.
 - `scripts/sign_apk.sh IN.apk OUT.apk` signs with the project's key. The keystore and its password are not in the repository; the
   script says where it looks for them.
-- `scripts/signing-lineage.bin` is Android's proof of rotation from the key used until 0.7.2 to the present one. It lets old
-  installations take new versions, and contains certificates only, no private key.
+- Upstream's `scripts/signing-lineage.bin` was removed for this fork so `scripts/sign_apk.sh` and CI sign cleanly with
+  `RAGton/WinDroid-rocha`'s own `ANDROID_KEYSTORE` without upstream key rotation lineage.
 - If you publish a changed version, use another application id, name and icon.
 
 ## GitHub Actions
