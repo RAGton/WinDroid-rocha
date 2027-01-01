@@ -2,6 +2,14 @@
 
 Versions before 0.7.3 were never published; they are listed so that the numbers make sense.
 
+## Not released yet
+
+- **Apps and games for Windows Phone 7 and 8 (`.xap`) can be installed**: those with a program of their own, such as Angry Birds, and those made with
+  Silverlight or XNA. "Unexpected token" on the page is gone, for other packages too. Files straight from the Store carry its copy protection and are
+  refused; a game that asks the Store runs as a trial.
+- **Apps can ask for an id of the phone**: it is a random one for each installation, not Android's.
+- Installing says what to do when Windows has as many apps from outside the Store as it allows (20), and its copies of the packages are deleted.
+
 ## 0.8.1
 
 - **Your Android apps in Windows' list and on Start**: with icons in Windows' style, each in its own colour or all in Windows'. A tap opens the app
