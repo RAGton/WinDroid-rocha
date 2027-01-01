@@ -6,6 +6,11 @@ Windows' programs run with the rights of the Android app that hosts them, and no
 The app asks for the camera and for the location (Android ties the names of Wi-Fi networks to it) only when they are used. It has
 no access to your photos and files; the folders of Windows are offered to Android's Files app, not the other way round.
 
+If you explicitly grant Android **Notification access** to the optional `NotificationBridgeService` (off by default), WinDroid reads
+active notification titles, text, and package names **only in memory on this device** to display them in the launcher UI and calculate
+per-app unread counts. Only the hashed app ID (`A` + 12 hex digits of SHA-256) and the clamped unread count (`0–999`) are sent over
+the local abstract socket (`U <appId> <count>`) when Android apps are enabled in Windows. No notification content leaves the device.
+
 Inside, the boundaries of Windows are only partly there:
 
 - Apps cannot change `C:\Windows` and `C:\Programs`, and protected processes, tokens and capabilities are kept and checked. But the
